@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>i滑鼠立體拆解與原理互動實驗室</title>
+  <meta name="description" content="以 Three.js 打造的 3D 滑鼠拆解互動實驗室：9 大結構爆炸視圖、光學追蹤與 DPI／回報率實驗、微動開關比較、握法保養指南、自動導覽與隨堂測驗。" />
+  <meta name="theme-color" content="#060b14" />
+  <meta name="color-scheme" content="dark" />
+
+  <!-- Open Graph（分享預覽） -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="i滑鼠立體拆解與原理互動實驗室" />
+  <meta property="og:description" content="旋轉、拆解一隻 3D 滑鼠，動手實驗光學感測、微動開關與無線傳輸原理。" />
+  <meta property="og:image" content="icons/icon-512.png" />
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="i滑鼠實驗室" />
+
+  <!-- 預先連線 CDN，縮短首次載入時間 -->
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+  <!-- Tailwind CSS（Play CDN 需同步載入以避免畫面閃爍） -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 3D／動畫／音效函式庫：defer 不阻塞畫面解析，並依序執行 -->
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <!-- 字型 -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <!-- 3D Canvas Container -->
+  <div id="canvas-container" role="img" aria-label="可旋轉、縮放的 3D 滑鼠拆解實驗室"></div>
+
+  <noscript><p style="padding:2rem;text-align:center">此網站需要啟用 JavaScript 才能顯示 3D 場景。</p></noscript>
+
+  <!-- 相容性／載入失敗提示 -->
+  <div id="fatal-msg" class="hidden" role="alert">
+    <div class="glass rounded-2xl p-6 max-w-sm space-y-3">
+      <div class="text-3xl">🖱️</div>
+      <p class="text-sm text-slate-200"></p>
+      <button onclick="location.reload()" class="px-4 py-2 rounded-xl bg-sky-500/30 border border-sky-400/50 text-sky-100 text-sm font-semibold">重新整理</button>
+    </div>
+  </div>
+
+  <!-- Hover Tooltip -->
+  <div id="hover-tooltip" class="hidden glass px-3 py-1.5 rounded-lg text-xs font-medium text-sky-300 whitespace-nowrap border border-sky-400/40">
+    <span id="tooltip-text"></span>
+  </div>
+
+  <!-- Top Navigation & Status Bar -->
+  <header class="safe-top safe-x fixed top-2 left-2 right-2 z-40 flex items-center justify-between gap-2 pointer-events-none">
+    <!-- Brand -->
+    <div class="glass pointer-events-auto rounded-2xl px-3 py-2 flex items-center gap-2.5 max-w-[60%] sm:max-w-none">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center text-white font-bold shadow-lg shrink-0">
+        🖱️
+      </div>
+      <div class="truncate">
+        <h1 class="text-xs sm:text-sm font-bold tracking-wide text-white truncate">i滑鼠立體拆解與原理互動實驗室</h1>
+        <p class="text-[10px] text-sky-300/80 hidden sm:block">3D 精密硬體研發實驗室 · 點擊零件或人物互動</p>
+      </div>
+    </div>
+
+    <!-- Top Quick Actions -->
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <button id="btn-home" onclick="resetCameraPanorama()" class="glass hover:bg-sky-500/30 active:scale-95 transition text-white text-xs font-semibold px-3 py-2 rounded-xl flex items-center gap-1.5 border border-sky-400/50 btn-glow" title="回到實驗室全景" aria-label="回到實驗室全景">
+        <span>🏠</span><span class="hidden sm:inline">回到全景</span>
+      </button>
+      <button id="btn-sound" onclick="toggleSound()" class="glass hover:bg-slate-700/60 active:scale-95 transition text-sky-300 text-xs font-medium px-2.5 py-2 rounded-xl" title="開關音效" aria-label="開關音效" aria-pressed="true">
+        🔊
+      </button>
+      <button id="btn-speech" onclick="toggleSpeech()" class="glass hover:bg-slate-700/60 active:scale-95 transition text-amber-300 text-xs font-medium px-2.5 py-2 rounded-xl" title="開關語音導覽" aria-label="開關語音導覽" aria-pressed="true">
+        🗣️
+      </button>
+      <button id="btn-toggle-panel" onclick="toggleSidePanel()" aria-controls="side-panel" aria-expanded="false" aria-label="開關教學面板" class="glass hover:bg-sky-500/30 active:scale-95 transition text-white text-xs font-semibold px-3 py-2 rounded-xl flex items-center gap-1 border border-sky-400/30">
+        <span id="panel-toggle-icon">📋</span><span class="hidden sm:inline">教學面板</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Collapsible Side Educational Panel -->
+  <aside id="side-panel" aria-label="教學面板" class="fixed w-[calc(100vw-1rem)] sm:w-96 z-30 glass rounded-2xl flex flex-col overflow-hidden">
+    <!-- Tabs Header -->
+    <div class="grid grid-cols-4 gap-1 p-1.5 bg-slate-900/70 border-b border-slate-700/60 shrink-0">
+      <button onclick="switchTab('parts')" id="tab-btn-parts" class="tab-btn py-2 px-1 rounded-xl text-[11px] font-semibold transition bg-sky-500/25 text-sky-300 border border-sky-400/40">
+        🔧 結構
+      </button>
+      <button onclick="switchTab('principles')" id="tab-btn-principles" class="tab-btn py-2 px-1 rounded-xl text-[11px] font-semibold transition text-slate-400 hover:text-white">
+        ⚡ 原理
+      </button>
+      <button onclick="switchTab('guide')" id="tab-btn-guide" class="tab-btn py-2 px-1 rounded-xl text-[11px] font-semibold transition text-slate-400 hover:text-white">
+        📖 使用
+      </button>
+      <button onclick="switchTab('tour')" id="tab-btn-tour" class="tab-btn py-2 px-1 rounded-xl text-[11px] font-semibold transition text-slate-400 hover:text-white">
+        🎯 導覽
+      </button>
+    </div>
+
+    <!-- Tab Content Container -->
+    <div class="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs leading-relaxed">
+
+      <!-- TAB 1: 結構分解 -->
+      <div id="tab-parts" class="tab-content space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-sky-300">9 大精密結構分解</h2>
+          <button onclick="toggleExplode()" class="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/40 text-sky-300 border border-sky-400/30 text-[11px] font-medium transition">
+            💥 一鍵拆解/復原
+          </button>
+        </div>
+        <p class="text-slate-300 text-[11px]">點擊下方零件清單或直接點擊 3D 模型，即可運鏡特寫並聽取結構解析。</p>
+
+        <!-- Part Detail Box (dynamic) -->
+        <div id="part-detail-card" class="hidden rounded-xl bg-sky-950/50 border border-sky-400/40 p-3 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <h3 id="pd-title" class="font-bold text-sky-300 text-sm"></h3>
+            <button onclick="speakCurrentPart()" class="text-[11px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-200 hover:bg-sky-500/40">🗣️ 朗讀</button>
+          </div>
+          <p id="pd-desc" class="text-slate-200 text-xs"></p>
+          <div class="grid grid-cols-2 gap-1.5 pt-1 text-[11px]">
+            <div class="bg-slate-900/60 p-2 rounded-lg"><span class="text-slate-400 block">材質規格</span><span id="pd-spec" class="text-amber-300 font-medium"></span></div>
+            <div class="bg-slate-900/60 p-2 rounded-lg"><span class="text-slate-400 block">常見損耗點</span><span id="pd-wear" class="text-rose-300 font-medium"></span></div>
+          </div>
+        </div>
+
+        <!-- 9 Parts List -->
+        <div id="parts-list" class="space-y-1.5"></div>
+      </div>
+
+      <!-- TAB 2: 動作原理 -->
+      <div id="tab-principles" class="tab-content hidden space-y-3.5">
+        <h2 class="text-sm font-bold text-amber-300">⚡ 光學與電學互動實驗室</h2>
+
+        <!-- Optical Tracking Experiment -->
+        <div class="glass-light rounded-xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-sky-300">1. 光學追蹤與回報率實驗</span>
+            <button onclick="focusZone('left')" class="text-[10px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 hover:bg-sky-500/40">🔭 看測試台</button>
+          </div>
+          <p class="text-[11px] text-slate-300">調整 DPI 與回報率，即時觀察左側機械臂速度、軌跡點密度與中央 CMOS 矩陣掃描！</p>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-400">靈敏度 DPI (每英吋點數)</span>
+              <span id="dpi-val-label" class="text-sky-300 font-bold">1600 DPI</span>
+            </div>
+            <div class="grid grid-cols-5 gap-1">
+              <button onclick="setDPI(400)" class="dpi-btn py-1 rounded-lg bg-slate-800 hover:bg-sky-500/30 text-[10px]" data-dpi="400">400</button>
+              <button onclick="setDPI(800)" class="dpi-btn py-1 rounded-lg bg-slate-800 hover:bg-sky-500/30 text-[10px]" data-dpi="800">800</button>
+              <button onclick="setDPI(1600)" class="dpi-btn py-1 rounded-lg bg-sky-500/40 text-white border border-sky-400/50 text-[10px]" data-dpi="1600">1600</button>
+              <button onclick="setDPI(3200)" class="dpi-btn py-1 rounded-lg bg-slate-800 hover:bg-sky-500/30 text-[10px]" data-dpi="3200">3200</button>
+              <button onclick="setDPI(6400)" class="dpi-btn py-1 rounded-lg bg-slate-800 hover:bg-sky-500/30 text-[10px]" data-dpi="6400">6400</button>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-400">回報率 Polling Rate</span>
+              <span id="hz-val-label" class="text-emerald-300 font-bold">1000 Hz (1ms)</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button onclick="setPollingRate(125)" class="hz-btn py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-500/30 text-[11px]" data-hz="125">125 Hz</button>
+              <button onclick="setPollingRate(1000)" class="hz-btn py-1.5 rounded-lg bg-emerald-500/35 text-white border border-emerald-400/50 text-[11px]" data-hz="1000">1000 Hz</button>
+              <button onclick="setPollingRate(8000)" class="hz-btn py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-500/30 text-[11px]" data-hz="8000">8000 Hz</button>
+            </div>
+          </div>
+          <div class="flex gap-2 pt-1">
+            <button id="btn-arm-toggle" onclick="toggleRoboticArm()" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-200 font-medium text-[11px]">⏸️ 暫停機械臂測試</button>
+          </div>
+        </div>
+
+        <!-- Microswitch Comparison -->
+        <div class="glass-light rounded-xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-amber-300">2. 微動開關原理比較</span>
+            <button onclick="focusZone('right')" class="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/40">🔭 看微動台</button>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button onclick="setSwitchType('mechanical')" id="sw-btn-mechanical" class="sw-btn py-1.5 px-1 rounded-lg bg-amber-500/35 text-white border border-amber-400/50 text-[11px] font-medium">機械微動</button>
+            <button onclick="setSwitchType('optical')" id="sw-btn-optical" class="sw-btn py-1.5 px-1 rounded-lg bg-slate-800 hover:bg-sky-500/30 text-[11px] font-medium">光學微動</button>
+            <button onclick="setSwitchType('silent')" id="sw-btn-silent" class="sw-btn py-1.5 px-1 rounded-lg bg-slate-800 hover:bg-purple-500/30 text-[11px] font-medium">靜音微動</button>
+          </div>
+          <p id="switch-desc-text" class="text-[11px] text-slate-300 bg-slate-900/60 p-2 rounded-lg">
+            金屬銅片物理接觸導通，手感清脆明確，但存在約 5ms 物理彈跳（Debounce），長期氧化可能產生連點。
+          </p>
+          <button onclick="triggerManualSwitchPress()" class="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-95 text-slate-950 font-bold text-xs shadow-lg transition">
+            👆 手動點擊測試（聽音效＋看示波器）
+          </button>
+        </div>
+
+        <!-- Scroll & Wireless Signal Demo -->
+        <div class="glass-light rounded-xl p-3 space-y-2">
+          <span class="font-bold text-cyan-300 block">3. 滾輪編碼與無線訊號鏈</span>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="triggerScrollDemo()" class="py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-cyan-200 font-semibold text-[11px] active:scale-95 transition">
+              🎡 滾輪轉動演示
+            </button>
+            <button onclick="triggerSignalDemo()" class="py-2 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/40 border border-indigo-400/40 text-indigo-200 font-semibold text-[11px] active:scale-95 transition">
+              📡 無線訊號發射
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: 使用與保養 -->
+      <div id="tab-guide" class="tab-content hidden space-y-3.5">
+        <h2 class="text-sm font-bold text-emerald-300">📖 人體工學握法與保養指南</h2>
+
+        <!-- 3 Grips -->
+        <div class="space-y-2">
+          <h3 class="font-bold text-sky-300 text-xs">一、三大常見滑鼠握法</h3>
+          <div class="glass-light rounded-xl p-2.5 flex items-start gap-2.5">
+            <div class="w-10 h-10 rounded-lg bg-sky-500/20 flex items-center justify-center shrink-0 text-lg">🖐️</div>
+            <div>
+              <div class="font-bold text-white">趴握（Palm Grip）</div>
+              <p class="text-[11px] text-slate-300">整個手掌與手指完全貼合上蓋。最省力舒適，適合長時間辦公與大手型，推薦中大型人體工學鼠。</p>
+            </div>
+          </div>
+          <div class="glass-light rounded-xl p-2.5 flex items-start gap-2.5">
+            <div class="w-10 h-10 rounded-lg bg-amber-500/20 flex items-center justify-center shrink-0 text-lg">🦅</div>
+            <div>
+              <div class="font-bold text-white">抓握（Claw Grip）</div>
+              <p class="text-[11px] text-slate-300">掌根抵住鼠尾、手指弓起呈爪狀。兼具穩定與快速點擊反應，深受 FPS/MOBA 電競玩家喜愛。</p>
+            </div>
+          </div>
+          <div class="glass-light rounded-xl p-2.5 flex items-start gap-2.5">
+            <div class="w-10 h-10 rounded-lg bg-purple-500/20 flex items-center justify-center shrink-0 text-lg">👌</div>
+            <div>
+              <div class="font-bold text-white">指握（Fingertip Grip）</div>
+              <p class="text-[11px] text-slate-300">僅以指尖接觸按鍵與側邊，掌心懸空。微調最靈活迅速，適合輕量化小尺寸滑鼠。</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ergonomics & Settings -->
+        <div class="glass-light rounded-xl p-3 space-y-1.5">
+          <h3 class="font-bold text-amber-300 text-xs">二、健康操作與系統設定建議</h3>
+          <ul class="list-disc pl-4 space-y-1 text-[11px] text-slate-300">
+            <li><strong class="text-white">手腕中立姿勢：</strong>前臂與桌面平行，避免手腕過度上折或側偏，預防腕隧道症候群。</li>
+            <li><strong class="text-white">關閉「增強指標精確度」：</strong>Windows 滑鼠設定中關閉滑鼠加速，讓手部移動距離與游標位移 1:1 一致，提升肌肉記憶。</li>
+            <li><strong class="text-white">建議 DPI：</strong>1080p 螢幕辦公約 800~1200 DPI；2K/4K 螢幕約 1600~2400 DPI。</li>
+            <li><strong class="text-white">滑鼠墊選擇：</strong>布墊（細面/粗面）摩擦力佳、利於精準停槍；硬墊/玻璃墊極致滑順、啟動阻力極低。</li>
+          </ul>
+        </div>
+
+        <!-- Maintenance & Troubleshooting -->
+        <div class="glass-light rounded-xl p-3 space-y-1.5">
+          <h3 class="font-bold text-rose-300 text-xs">三、日常清潔與故障排除</h3>
+          <ul class="list-disc pl-4 space-y-1 text-[11px] text-slate-300">
+            <li><strong class="text-white">光學鏡頭除塵：</strong>游標飄移時，用棉花棒輕拭底部透鏡孔，清除毛髮與灰塵。</li>
+            <li><strong class="text-white">微動連點（按一下變兩下）：</strong>多因機械微動銅片氧化或疲勞，可更換新微動，或改用「光學微動」徹底根治。</li>
+            <li><strong class="text-white">滾輪回滾/亂跳：</strong>編碼器進灰所致，可用壓縮空氣罐朝滾輪縫隙吹氣清潔。</li>
+            <li><strong class="text-white">2.4GHz 無線干擾：</strong>USB 3.0 介面會產生 2.4GHz 頻段雜訊，建議使用延長線將接收器拉至鼠墊前方 15cm 處。</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- TAB 4: 導覽與測驗 -->
+      <div id="tab-tour" class="tab-content hidden space-y-3.5">
+        <!-- Auto Guided Tour -->
+        <div class="glass-light rounded-xl p-3 space-y-2 border border-sky-400/30">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-sky-300">🎬 實驗室自動導覽</h2>
+            <span id="tour-status-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">待命中</span>
+          </div>
+          <p class="text-[11px] text-slate-300">由小鼠巡檢機器人與專家團隊帶您依序巡覽全景、爆炸拆解、光學測試台與微動示波器。</p>
+          <div class="flex gap-2">
+            <button id="btn-start-tour" onclick="startAutoTour()" class="flex-1 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-xs shadow-lg transition">
+              ▶️ 開始自動導覽
+            </button>
+            <button id="btn-stop-tour" onclick="stopAutoTour()" class="hidden px-3 py-2 rounded-xl bg-rose-500/80 hover:bg-rose-500 text-white font-bold text-xs transition">
+              ⏹️ 停止
+            </button>
+          </div>
+        </div>
+
+        <!-- 6-Question Interactive Quiz -->
+        <div class="glass-light rounded-xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-amber-300">📝 隨堂 6 題互動測驗</h2>
+            <span id="quiz-score-badge" class="text-[11px] font-bold text-emerald-300">得分：0 / 6</span>
+          </div>
+          <div id="quiz-container" class="space-y-2.5"></div>
+        </div>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- Character / Part Dialogue Popup (Bottom Center above control bar) -->
+  <div id="dialogue-card" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-30 w-[calc(100vw-1rem)] max-w-lg glass rounded-2xl p-3.5 border border-sky-400/50">
+    <div class="flex items-start gap-3">
+      <div id="dlg-avatar" class="w-10 h-10 rounded-xl bg-sky-500/25 flex items-center justify-center text-xl shrink-0 border border-sky-400/40">👨‍🔧</div>
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <span id="dlg-name" class="font-bold text-sky-300 text-sm"></span>
+            <span id="dlg-role" class="text-[10px] text-amber-300 ml-1.5"></span>
+          </div>
+          <button onclick="closeDialogue()" aria-label="關閉對話" class="text-slate-400 hover:text-white text-sm px-1.5">✕</button>
+        </div>
+        <p id="dlg-text" class="text-xs text-slate-200 mt-1 leading-relaxed"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Quick Control Bar -->
+  <footer class="safe-bottom safe-x fixed bottom-2 left-2 right-2 z-40 flex justify-center pointer-events-none">
+    <div class="glass pointer-events-auto rounded-2xl px-3 py-2 flex flex-wrap items-center justify-center gap-2 sm:gap-3 max-w-full">
+      <!-- Explode Slider -->
+      <div class="flex items-center gap-2">
+        <button id="btn-explode-quick" onclick="toggleExplode()" class="px-2.5 py-1.5 rounded-xl bg-sky-500/25 hover:bg-sky-500/40 text-sky-200 text-xs font-semibold border border-sky-400/40 transition active:scale-95">
+          💥 拆解
+        </button>
+        <input id="explode-slider" type="range" min="0" max="100" value="0" oninput="onExplodeSlider(this.value)" class="w-20 sm:w-28" title="拆解程度 0% ~ 100%" aria-label="拆解程度" />
+        <span id="explode-pct" class="text-[11px] font-mono text-sky-300 w-8">0%</span>
+      </div>
+
+      <div class="h-5 w-px bg-slate-700 hidden sm:block"></div>
+
+      <!-- Appearance Skin -->
+      <div class="flex items-center gap-1">
+        <button onclick="setMouseSkin('matte')" id="skin-matte" class="skin-btn px-2 py-1.5 rounded-lg bg-slate-700 text-white text-[11px] font-medium border border-sky-400/60" title="經典霧黑">霧黑</button>
+        <button onclick="setMouseSkin('rgb')" id="skin-rgb" class="skin-btn px-2 py-1.5 rounded-lg bg-slate-800/80 text-slate-300 hover:text-white text-[11px] font-medium" title="電競透明 RGB">透明RGB</button>
+        <button onclick="setMouseSkin('white')" id="skin-white" class="skin-btn px-2 py-1.5 rounded-lg bg-slate-800/80 text-slate-300 hover:text-white text-[11px] font-medium" title="雪白極簡">雪白</button>
+      </div>
+
+      <div class="h-5 w-px bg-slate-700 hidden sm:block"></div>
+
+      <!-- X-Ray & RGB Lights -->
+      <div class="flex items-center gap-1.5">
+        <button id="btn-xray" onclick="toggleXRay()" class="px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-cyan-500/30 text-slate-200 text-[11px] font-medium border border-slate-600/50 transition">
+          🩻 透視
+        </button>
+        <button id="btn-rgb-lights" onclick="toggleLabRGB()" class="px-2.5 py-1.5 rounded-xl bg-purple-500/25 hover:bg-purple-500/40 text-purple-200 text-[11px] font-medium border border-purple-400/40 transition">
+          🌈 氛圍燈
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- 主程式與 PWA 註冊 -->
+  <script defer src="js/app.js"></script>
+  <script defer src="js/pwa.js"></script>
+</body>
+</html>
